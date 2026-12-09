@@ -30,6 +30,7 @@ pub struct RecoveryReport {
     pub checkpoint_lsn: Option<u64>,
     pub duration_ms: u128,
     pub catalog_tables: usize,
+    pub max_txn: u64,
 }
 
 impl RecoveryReport {
@@ -63,6 +64,13 @@ pub fn recover(bp: &mut BufferPool, wal: &Wal) -> Result<(Catalog, RecoveryRepor
         }
         let mut report = RecoveryReport::default();
         report.catalog_tables = catalog.tables.len();
+        let max_txn = wal
+            .read_all()?
+            .iter()
+            .filter_map(|e| e.record.txn())
+            .max()
+            .unwrap_or(0);
+        report.max_txn = max_txn;
         report.duration_ms = started.elapsed().as_millis();
         return Ok((catalog, report));
     }
@@ -135,6 +143,7 @@ pub fn recover(bp: &mut BufferPool, wal: &Wal) -> Result<(Catalog, RecoveryRepor
         }
     }
 
+    let max_txn = seen.iter().copied().max().unwrap_or(0);
     let mut report = RecoveryReport {
         recovered: true,
         records: entries.len() - start_idx,
@@ -142,6 +151,7 @@ pub fn recover(bp: &mut BufferPool, wal: &Wal) -> Result<(Catalog, RecoveryRepor
         losers: losers.len(),
         start_lsn,
         checkpoint_lsn,
+        max_txn,
         ..Default::default()
     };
 

@@ -291,9 +291,11 @@ impl Page {
         let id = self.id();
         let lsn = self.lsn();
         let tag = self.table_tag();
+        let next = self.next_page();
         self.data = Page::new(id, page_type).data;
         self.set_lsn(lsn);
         self.set_table_tag(tag);
+        self.set_next_page(next);
         self.seal();
         Ok(())
     }
