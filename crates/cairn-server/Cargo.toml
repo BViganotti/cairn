@@ -1,0 +1,13 @@
+[package]
+name = "cairn-server"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+cairn-pager = { path = "../cairn-pager" }
+cairn-txn = { path = "../cairn-txn" }
+cairn-sql = { path = "../cairn-sql" }
+cairn-exec = { path = "../cairn-exec" }
+cairn-studio = { path = "../cairn-studio" }
