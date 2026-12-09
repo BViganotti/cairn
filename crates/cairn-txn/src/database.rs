@@ -93,6 +93,7 @@ pub struct Database {
     txns: HashMap<u64, Transaction>,
     write_locks: HashMap<(u64, u64), u64>,
     fsm: FreeSpaceMap,
+    row_index: HashMap<(u64, u64), Vec<HeapPos>>,
     recovery: RecoveryReport,
     boot_id: u64,
     counters: DbCounters,
@@ -105,7 +106,8 @@ impl Database {
         let mut bp = BufferPool::open(config.dir.join("cairn.db"), config.buffer_pages)?;
         let wal = Wal::open(config.dir.join("cairn.wal"))?;
         let (catalog, recovery) = recover(&mut bp, &wal)?;
-        let observed = max_visible_xid(&mut bp, &catalog)?;
+        let mut row_index = HashMap::new();
+        let observed = build_row_index(&mut bp, &catalog, &mut row_index)?;
         let floor = recovery.max_txn.max(observed);
         let manager = TxnManager::new(floor + 1, floor);
         let fsm = FreeSpaceMap::rebuild(&mut bp, &catalog)?;
@@ -119,6 +121,7 @@ impl Database {
             txns: HashMap::new(),
             write_locks: HashMap::new(),
             fsm,
+            row_index,
             recovery,
             boot_id,
             counters: DbCounters::default(),
@@ -170,6 +173,13 @@ impl Database {
 
     pub fn buffer_mut(&mut self) -> &mut BufferPool {
         &mut self.bp
+    }
+
+    pub fn rebuild_row_index(&mut self) -> Result<()> {
+        let mut idx = HashMap::new();
+        build_row_index(&mut self.bp, &self.catalog, &mut idx)?;
+        self.row_index = idx;
+        Ok(())
     }
 
     /// Flush dirty pages without checkpointing. Test hook for crash matrices.
@@ -268,10 +278,19 @@ impl Database {
         writes: &[(u64, u64)],
     ) -> Result<bool> {
         for (table_id, row_id) in writes {
-            let Some(table) = self.catalog.table_by_id(*table_id).cloned() else {
+            if self.catalog.table_by_id(*table_id).is_none() {
                 continue;
-            };
-            for (_, bytes) in heap::scan_tuples(&mut self.bp, &table)? {
+            }
+            let positions = self
+                .row_index
+                .get(&(*table_id, *row_id))
+                .cloned()
+                .unwrap_or_default();
+            for pos in positions {
+                let bytes = match heap::read_tuple_at(&mut self.bp, pos)? {
+                    Some(b) => b,
+                    None => continue,
+                };
                 let t = Tuple::decode(&bytes)?;
                 if t.row_id != *row_id {
                     continue;
@@ -333,6 +352,7 @@ impl Database {
         self.manager.abort(txn);
         self.txns.remove(&txn);
         self.release_locks(txn);
+        self.rebuild_row_index()?;
         self.counters.aborts += 1;
         Ok(())
     }
@@ -370,6 +390,7 @@ impl Database {
             p.set_lsn(lsn);
             Ok(())
         })?;
+        self.row_index.entry((table_id, row_id)).or_default().push(pos);
         if let Some(slot) = self.catalog.table_by_id_mut(table_id) {
             slot.root = meta.root;
             slot.last_page = meta.last_page;
@@ -393,7 +414,16 @@ impl Database {
         snap: &Snapshot,
     ) -> Result<Option<(HeapPos, Tuple)>> {
         let mut best: Option<(HeapPos, Tuple)> = None;
-        for (pos, bytes) in heap::scan_tuples(&mut self.bp, table)? {
+        let positions = self
+            .row_index
+            .get(&(table.id, row_id))
+            .cloned()
+            .unwrap_or_default();
+        for pos in positions {
+            let bytes = match heap::read_tuple_at(&mut self.bp, pos)? {
+                Some(b) => b,
+                None => continue,
+            };
             let t = Tuple::decode(&bytes)?;
             if t.row_id != row_id {
                 continue;
@@ -434,7 +464,7 @@ impl Database {
             .table_by_id(table_id)
             .cloned()
             .ok_or_else(|| Error::not_found(format!("table {table_id}")))?;
-        let Some((_, old)) = self.visible_tuple(&table, row_id, &snap)? else {
+        let Some((best_pos, old)) = self.visible_tuple(&table, row_id, &snap)? else {
             return Ok(false);
         };
         if old.xmax != 0 && old.xmax != txn {
@@ -461,6 +491,7 @@ impl Database {
             p.set_lsn(insert_lsn);
             Ok(())
         })?;
+        self.row_index.entry((table_id, row_id)).or_default().push(pos);
         let mark_lsn = self.append(&Record::Mark {
             txn,
             table: table_id,
@@ -468,11 +499,7 @@ impl Database {
             xmin: old.xmin,
             xmax: txn,
         })?;
-        let marked = heap::mark_xmax(&mut self.bp, &meta, row_id, old.xmin, txn)?;
-        if !marked {
-            let _ = self.rollback(txn);
-            return Err(Error::corrupt("visible tuple vanished during update"));
-        }
+        heap::mark_xmax_at(&mut self.bp, best_pos, txn)?;
         if let Some(slot) = self.catalog.table_by_id_mut(table_id) {
             slot.root = meta.root;
             slot.last_page = meta.last_page;
@@ -505,7 +532,7 @@ impl Database {
             .table_by_id(table_id)
             .cloned()
             .ok_or_else(|| Error::not_found(format!("table {table_id}")))?;
-        let Some((_, old)) = self.visible_tuple(&table, row_id, &snap)? else {
+        let Some((best_pos, old)) = self.visible_tuple(&table, row_id, &snap)? else {
             return Ok(false);
         };
         if old.xmax != 0 && old.xmax != txn {
@@ -520,10 +547,7 @@ impl Database {
             xmin: old.xmin,
             xmax: txn,
         })?;
-        if !heap::mark_xmax(&mut self.bp, &table, row_id, old.xmin, txn)? {
-            let _ = self.rollback(txn);
-            return Err(Error::corrupt("visible tuple vanished during delete"));
-        }
+        heap::mark_xmax_at(&mut self.bp, best_pos, txn)?;
         if let Some(t) = self.txns.get_mut(&txn) {
             t.undo.push(UndoOp::ResetMark {
                 table: table_id,
@@ -574,7 +598,8 @@ impl Database {
             .table_by_id(table_id)
             .cloned()
             .ok_or_else(|| Error::not_found(format!("table {table_id}")))?;
-        Ok(heap::versions_of(&mut self.bp, &table, row_id)?.len())
+        self.rebuild_row_index()?;
+        Ok(self.row_index.get(&(table.id, row_id)).map(|v| v.len()).unwrap_or(0))
     }
 
     fn ddl_txn(&mut self, f: impl FnOnce(&mut Self, u64) -> Result<()>) -> Result<()> {
@@ -720,6 +745,7 @@ impl Database {
             }
         }
         self.fsm = FreeSpaceMap::rebuild(&mut self.bp, &self.catalog)?;
+        self.rebuild_row_index()?;
         Ok(total)
     }
 
@@ -780,9 +806,13 @@ impl Database {
             .cloned()
             .ok_or_else(|| Error::not_found(format!("table {table_id}")))?;
         let mut out = Vec::new();
-        for (pos, bytes) in heap::scan_tuples(&mut self.bp, &table)? {
-            let t = Tuple::decode(&bytes)?;
-            out.push((t.row_id, pos));
+        for ((tid, rid), positions) in &self.row_index {
+            if *tid != table.id {
+                continue;
+            }
+            for pos in positions {
+                out.push((*rid, *pos));
+            }
         }
         Ok(out)
     }
@@ -810,12 +840,17 @@ fn boot_id() -> u64 {
     nanos ^ ((std::process::id() as u64) << 32)
 }
 
-fn max_visible_xid(bp: &mut BufferPool, catalog: &Catalog) -> Result<u64> {
+fn build_row_index(
+    bp: &mut BufferPool,
+    catalog: &Catalog,
+    index: &mut HashMap<(u64, u64), Vec<HeapPos>>,
+) -> Result<u64> {
     let mut max = 0u64;
     for t in &catalog.tables {
-        for (_, bytes) in heap::scan_tuples(bp, t)? {
+        for (pos, bytes) in heap::scan_tuples(bp, t)? {
             let tup = Tuple::decode(&bytes)?;
             max = max.max(tup.xmin).max(tup.xmax);
+            index.entry((t.id, tup.row_id)).or_default().push(pos);
         }
     }
     Ok(max)

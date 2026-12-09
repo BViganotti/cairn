@@ -176,6 +176,16 @@ pub fn mark_xmax(
     Ok(false)
 }
 
+/// Mark a known tuple position with `xmax`.
+pub fn mark_xmax_at(bp: &mut BufferPool, pos: HeapPos, xmax: u64) -> Result<()> {
+    bp.modify(pos.page, |p: &mut Page| {
+        let rec = p
+            .get_record_mut(pos.slot)
+            .ok_or_else(|| Error::not_found("tuple position no longer exists"))?;
+        set_tuple_xmax(rec, xmax)
+    })
+}
+
 /// Physically remove a tuple version. Used for rollback and vacuum.
 pub fn remove_version(
     bp: &mut BufferPool,
