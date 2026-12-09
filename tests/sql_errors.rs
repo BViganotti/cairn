@@ -15,13 +15,19 @@ fn unknown_names_and_invalid_aggregates_are_clean_errors() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
     let mut s = Session::new(1);
-    e.execute("CREATE TABLE a (id INT PRIMARY KEY, x INT)", &mut s).unwrap();
-    e.execute("CREATE TABLE b (id INT PRIMARY KEY, x INT)", &mut s).unwrap();
+    e.execute("CREATE TABLE a (id INT PRIMARY KEY, x INT)", &mut s)
+        .unwrap();
+    e.execute("CREATE TABLE b (id INT PRIMARY KEY, x INT)", &mut s)
+        .unwrap();
     e.execute("INSERT INTO a VALUES (1, 2)", &mut s).unwrap();
     e.execute("INSERT INTO b VALUES (1, 3)", &mut s).unwrap();
 

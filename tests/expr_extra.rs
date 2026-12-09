@@ -15,7 +15,11 @@ fn eval(sql: &str) -> Result<Vec<Value>, String> {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 16, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 16,
+            wal_sync: false,
+        },
         max_rows: 100,
     })
     .unwrap();
@@ -50,7 +54,10 @@ fn scalar_functions_and_three_valued_logic() {
 
 #[test]
 fn like_and_between_edges() {
-    let row = eval("SELECT 'hello' LIKE 'h%o', 'hello' LIKE 'h_llo', 'hello' LIKE 'x%', 5 BETWEEN 1 AND 5").unwrap();
+    let row = eval(
+        "SELECT 'hello' LIKE 'h%o', 'hello' LIKE 'h_llo', 'hello' LIKE 'x%', 5 BETWEEN 1 AND 5",
+    )
+    .unwrap();
     assert_eq!(row[0], Value::Bool(true));
     assert_eq!(row[1], Value::Bool(true));
     assert_eq!(row[2], Value::Bool(false));

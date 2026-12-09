@@ -15,12 +15,18 @@ fn run(sql: &str) -> Vec<Vec<Value>> {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
     let mut s = Session::new(1);
-    let r = e.execute(sql, &mut s).unwrap_or_else(|err| panic!("{sql}: {err}"));
+    let r = e
+        .execute(sql, &mut s)
+        .unwrap_or_else(|err| panic!("{sql}: {err}"));
     std::fs::remove_dir_all(dir).ok();
     r.rows
 }
@@ -61,7 +67,9 @@ fn parses_multiple_joins_aliases_and_limit_offset() {
         "SELECT u.id, upper(u.name) AS n, o.id FROM users u JOIN orders o ON o.uid = u.id LEFT JOIN x x ON x.uid = o.id ORDER BY o.id LIMIT 2 OFFSET 1",
     )
     .unwrap();
-    let cairn_sql::Statement::Select(s) = stmt else { panic!() };
+    let cairn_sql::Statement::Select(s) = stmt else {
+        panic!()
+    };
     assert_eq!(s.from.len(), 3);
     assert_eq!(s.limit, Some(2));
     assert_eq!(s.offset, 1);

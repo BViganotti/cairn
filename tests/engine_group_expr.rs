@@ -15,12 +15,17 @@ fn group_by_expression_with_alias() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
     let mut s = Session::new(1);
-    e.execute("CREATE TABLE t (id INT PRIMARY KEY, age INT)", &mut s).unwrap();
+    e.execute("CREATE TABLE t (id INT PRIMARY KEY, age INT)", &mut s)
+        .unwrap();
     e.execute(
         "INSERT INTO t VALUES (1, 10), (2, 11), (3, 12), (4, 20), (5, 21), (6, 30)",
         &mut s,

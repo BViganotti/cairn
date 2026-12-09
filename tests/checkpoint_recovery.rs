@@ -1,7 +1,7 @@
 //! Recovery across a checkpoint boundary.
 
 use cairn_pager::types::{Column, DataType, Row, Schema, Value};
-use cairn_txn::{DbConfig, Database, Isolation};
+use cairn_txn::{Database, DbConfig, Isolation};
 
 #[test]
 fn checkpoint_then_commit_then_crash_recovers_both_sides() {
@@ -14,7 +14,11 @@ fn checkpoint_then_commit_then_crash_recovers_both_sides() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let config = DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: true };
+    let config = DbConfig {
+        dir: dir.clone(),
+        buffer_pages: 32,
+        wal_sync: true,
+    };
     let schema = Schema::new(vec![
         Column::new("id", DataType::Int, false),
         Column::new("v", DataType::Text, true),
@@ -63,7 +67,11 @@ fn committed_update_replays_as_a_single_logical_row() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let config = DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: true };
+    let config = DbConfig {
+        dir: dir.clone(),
+        buffer_pages: 32,
+        wal_sync: true,
+    };
     let schema = Schema::new(vec![
         Column::new("id", DataType::Int, false),
         Column::new("v", DataType::Text, true),

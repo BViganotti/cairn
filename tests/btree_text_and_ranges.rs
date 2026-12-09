@@ -48,11 +48,19 @@ fn empty_and_inverted_ranges_are_empty() {
         tree.insert(&mut bp, Key::int(i), i as u64).unwrap();
     }
     assert!(tree
-        .range(&mut bp, Bound::Included(Key::int(5)), Bound::Excluded(Key::int(5)))
+        .range(
+            &mut bp,
+            Bound::Included(Key::int(5)),
+            Bound::Excluded(Key::int(5))
+        )
         .unwrap()
         .is_empty());
     assert!(tree
-        .range(&mut bp, Bound::Excluded(Key::int(9)), Bound::Included(Key::int(2)))
+        .range(
+            &mut bp,
+            Bound::Excluded(Key::int(9)),
+            Bound::Included(Key::int(2))
+        )
         .unwrap()
         .is_empty());
     let all = tree.scan_all(&mut bp).unwrap();

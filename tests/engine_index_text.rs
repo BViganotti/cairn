@@ -15,13 +15,19 @@ fn text_index_matches_full_scan() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 64, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 64,
+            wal_sync: false,
+        },
         max_rows: 10_000,
     })
     .unwrap();
     let mut s = Session::new(1);
-    e.execute("CREATE TABLE t (id INT PRIMARY KEY, name TEXT)", &mut s).unwrap();
-    e.execute("CREATE INDEX t_name ON t (name)", &mut s).unwrap();
+    e.execute("CREATE TABLE t (id INT PRIMARY KEY, name TEXT)", &mut s)
+        .unwrap();
+    e.execute("CREATE INDEX t_name ON t (name)", &mut s)
+        .unwrap();
     let mut sql = String::from("INSERT INTO t VALUES ");
     for i in 0..100 {
         if i > 0 {

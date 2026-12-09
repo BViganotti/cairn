@@ -17,9 +17,13 @@ fn oversized_records_and_active_checkpoints_are_rejected() {
     }
     .encode()
     .is_err());
-    assert!(Record::Insert { txn: 1, table: 1, tuple: vec![] }
-        .encode()
-        .is_err());
+    assert!(Record::Insert {
+        txn: 1,
+        table: 1,
+        tuple: vec![]
+    }
+    .encode()
+    .is_err());
 
     let dir = std::env::temp_dir().join(format!(
         "cairn-wal-limits-{}-{}",

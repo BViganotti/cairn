@@ -15,12 +15,17 @@ fn vacuum_keeps_current_rows_and_reopens_unique_keys() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 64, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 64,
+            wal_sync: false,
+        },
         max_rows: 10_000,
     })
     .unwrap();
     let mut s = Session::new(1);
-    e.execute("CREATE TABLE t (id INT PRIMARY KEY, v INT)", &mut s).unwrap();
+    e.execute("CREATE TABLE t (id INT PRIMARY KEY, v INT)", &mut s)
+        .unwrap();
     let mut sql = String::from("INSERT INTO t VALUES ");
     for i in 0..80 {
         if i > 0 {
@@ -40,7 +45,9 @@ fn vacuum_keeps_current_rows_and_reopens_unique_keys() {
     assert_eq!(count.rows[0][0].as_i64(), Some(70));
     let point = e.execute("SELECT v FROM t WHERE id = 1", &mut s).unwrap();
     assert_eq!(point.rows[0][0].as_i64(), Some(5));
-    let scan = e.execute("SELECT count(*) FROM t WHERE id >= 70", &mut s).unwrap();
+    let scan = e
+        .execute("SELECT count(*) FROM t WHERE id >= 70", &mut s)
+        .unwrap();
     assert_eq!(scan.rows[0][0].as_i64(), Some(0));
     // Deleted primary keys are reusable after vacuum and index rebuild.
     e.execute("INSERT INTO t VALUES (70, 1)", &mut s).unwrap();

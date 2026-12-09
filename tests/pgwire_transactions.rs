@@ -53,7 +53,9 @@ fn pgwire_transaction_rollback_and_status() {
     config.token = Some("pg-txn".into());
     let mut server = cairn_server::start(config).unwrap();
     let mut stream = TcpStream::connect(("127.0.0.1", server.pg_port.unwrap())).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
 
     let mut startup = 196_608i32.to_be_bytes().to_vec();
     startup.push(0);

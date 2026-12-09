@@ -9,7 +9,11 @@ fn main() {
     let dir = std::env::temp_dir().join(format!("cairn-embed-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut engine = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 64, wal_sync: true },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 64,
+            wal_sync: true,
+        },
         max_rows: 100_000,
     })
     .expect("open engine");

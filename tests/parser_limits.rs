@@ -10,7 +10,10 @@ fn parser_depth_limits_fail_cleanly() {
     assert!(cairn_sql::parse_sql(&long_sql).is_err());
     let many_in = format!(
         "SELECT * FROM t WHERE x IN ({})",
-        (0..2000).map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+        (0..2000)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
     );
     assert!(cairn_sql::parse_sql(&many_in).is_err());
     let ok = format!("SELECT {}1{}", "(".repeat(20), ")".repeat(20));

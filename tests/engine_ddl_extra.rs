@@ -14,7 +14,11 @@ fn engine() -> (Engine, Session, std::path::PathBuf) {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
@@ -36,8 +40,10 @@ fn create_describe_drop_round_trip() {
     .unwrap();
     let r = e.execute("DESCRIBE t", &mut s).unwrap();
     assert_eq!(r.rows.len(), 2);
-    assert!(r.rows.iter().any(|row| row[0].as_text() == Some("id")
-        && row[3].as_bool() == Some(true)));
+    assert!(r
+        .rows
+        .iter()
+        .any(|row| row[0].as_text() == Some("id") && row[3].as_bool() == Some(true)));
     let r = e.execute("SHOW TABLES", &mut s).unwrap();
     assert_eq!(r.rows.len(), 1);
     e.execute("DROP INDEX IF EXISTS nope", &mut s).unwrap();

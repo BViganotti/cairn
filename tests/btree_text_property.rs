@@ -32,7 +32,9 @@ fn random_text_insert_delete_search() {
     for step in 0..4000u64 {
         let key = format!("key-{:03}", rng.next() % 300);
         if rng.next() % 4 == 0 {
-            let got = tree.delete(&mut bp, &Key::text(key.clone()).unwrap()).unwrap();
+            let got = tree
+                .delete(&mut bp, &Key::text(key.clone()).unwrap())
+                .unwrap();
             assert_eq!(got, model.remove(&key));
         } else {
             let value = rng.next();

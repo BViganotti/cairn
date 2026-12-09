@@ -390,7 +390,10 @@ impl Database {
             p.set_lsn(lsn);
             Ok(())
         })?;
-        self.row_index.entry((table_id, row_id)).or_default().push(pos);
+        self.row_index
+            .entry((table_id, row_id))
+            .or_default()
+            .push(pos);
         if let Some(slot) = self.catalog.table_by_id_mut(table_id) {
             slot.root = meta.root;
             slot.last_page = meta.last_page;
@@ -491,7 +494,10 @@ impl Database {
             p.set_lsn(insert_lsn);
             Ok(())
         })?;
-        self.row_index.entry((table_id, row_id)).or_default().push(pos);
+        self.row_index
+            .entry((table_id, row_id))
+            .or_default()
+            .push(pos);
         let mark_lsn = self.append(&Record::Mark {
             txn,
             table: table_id,
@@ -599,7 +605,11 @@ impl Database {
             .cloned()
             .ok_or_else(|| Error::not_found(format!("table {table_id}")))?;
         self.rebuild_row_index()?;
-        Ok(self.row_index.get(&(table.id, row_id)).map(|v| v.len()).unwrap_or(0))
+        Ok(self
+            .row_index
+            .get(&(table.id, row_id))
+            .map(|v| v.len())
+            .unwrap_or(0))
     }
 
     fn ddl_txn(&mut self, f: impl FnOnce(&mut Self, u64) -> Result<()>) -> Result<()> {

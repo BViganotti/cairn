@@ -16,7 +16,11 @@ fn three_table_join_reorders_without_changing_results() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 64, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 64,
+            wal_sync: false,
+        },
         max_rows: 10_000,
     })
     .unwrap();

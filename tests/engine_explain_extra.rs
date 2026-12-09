@@ -15,18 +15,26 @@ fn explain_shows_plan_and_analyze_shows_actuals() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
     let mut s = Session::new(1);
-    e.execute("CREATE TABLE t (id INT PRIMARY KEY, v INT)", &mut s).unwrap();
-    e.execute("INSERT INTO t VALUES (1, 2), (2, 3)", &mut s).unwrap();
+    e.execute("CREATE TABLE t (id INT PRIMARY KEY, v INT)", &mut s)
+        .unwrap();
+    e.execute("INSERT INTO t VALUES (1, 2), (2, 3)", &mut s)
+        .unwrap();
     let r = e.execute("EXPLAIN SELECT * FROM t", &mut s).unwrap();
     let text = r.rows[0][0].as_text().unwrap();
     assert!(text.contains("Scan table=t"));
     assert!(r.plan.as_ref().unwrap().contains("Scan"));
-    let r = e.execute("EXPLAIN ANALYZE SELECT * FROM t", &mut s).unwrap();
+    let r = e
+        .execute("EXPLAIN ANALYZE SELECT * FROM t", &mut s)
+        .unwrap();
     let text = r.rows[0][0].as_text().unwrap();
     assert!(text.contains("Actual: rows=2"));
     let r = e.execute("EXPLAIN UPDATE t SET v = 4", &mut s).unwrap();

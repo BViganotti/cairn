@@ -14,7 +14,11 @@ fn engine(name: &str) -> (Engine, Session, std::path::PathBuf) {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let engine = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 64, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 64,
+            wal_sync: false,
+        },
         max_rows: 10_000,
     })
     .unwrap();
@@ -22,17 +26,30 @@ fn engine(name: &str) -> (Engine, Session, std::path::PathBuf) {
 }
 
 fn run(e: &mut Engine, s: &mut Session, sql: &str) -> cairn_exec::QueryResult {
-    e.execute(sql, s).unwrap_or_else(|err| panic!("{sql}: {err}"))
+    e.execute(sql, s)
+        .unwrap_or_else(|err| panic!("{sql}: {err}"))
 }
 
 #[test]
 fn update_key_rollback_restores_unique_index() {
     let (mut e, mut s, dir) = engine("update");
-    run(&mut e, &mut s, "CREATE TABLE t (id INT PRIMARY KEY, email TEXT)");
+    run(
+        &mut e,
+        &mut s,
+        "CREATE TABLE t (id INT PRIMARY KEY, email TEXT)",
+    );
     run(&mut e, &mut s, "CREATE UNIQUE INDEX t_email ON t (email)");
-    run(&mut e, &mut s, "INSERT INTO t VALUES (1, 'a@example.com'), (2, 'b@example.com')");
+    run(
+        &mut e,
+        &mut s,
+        "INSERT INTO t VALUES (1, 'a@example.com'), (2, 'b@example.com')",
+    );
     run(&mut e, &mut s, "BEGIN");
-    run(&mut e, &mut s, "UPDATE t SET id = 5, email = 'c@example.com' WHERE id = 1");
+    run(
+        &mut e,
+        &mut s,
+        "UPDATE t SET id = 5, email = 'c@example.com' WHERE id = 1",
+    );
     run(&mut e, &mut s, "ROLLBACK");
 
     let old = run(&mut e, &mut s, "SELECT email FROM t WHERE id = 1");
@@ -50,12 +67,20 @@ fn update_key_rollback_restores_unique_index() {
 #[test]
 fn delete_releases_unique_key_for_reuse() {
     let (mut e, mut s, dir) = engine("delete");
-    run(&mut e, &mut s, "CREATE TABLE t (id INT PRIMARY KEY, email TEXT)");
+    run(
+        &mut e,
+        &mut s,
+        "CREATE TABLE t (id INT PRIMARY KEY, email TEXT)",
+    );
     run(&mut e, &mut s, "CREATE UNIQUE INDEX t_email ON t (email)");
     run(&mut e, &mut s, "INSERT INTO t VALUES (1, 'x@example.com')");
     run(&mut e, &mut s, "DELETE FROM t WHERE id = 1");
     run(&mut e, &mut s, "INSERT INTO t VALUES (2, 'x@example.com')");
-    let r = run(&mut e, &mut s, "SELECT id FROM t WHERE email = 'x@example.com'");
+    let r = run(
+        &mut e,
+        &mut s,
+        "SELECT id FROM t WHERE email = 'x@example.com'",
+    );
     assert_eq!(r.rows[0][0].as_i64(), Some(2));
     std::fs::remove_dir_all(dir).ok();
 }

@@ -15,13 +15,18 @@ fn vacuum_and_checkpoint_reject_active_transactions() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
     let mut writer = Session::new(1);
     let mut other = Session::new(2);
-    e.execute("CREATE TABLE t (id INT PRIMARY KEY)", &mut writer).unwrap();
+    e.execute("CREATE TABLE t (id INT PRIMARY KEY)", &mut writer)
+        .unwrap();
     e.execute("BEGIN", &mut writer).unwrap();
     e.execute("INSERT INTO t VALUES (1)", &mut writer).unwrap();
     assert!(e.execute("VACUUM", &mut other).is_err());

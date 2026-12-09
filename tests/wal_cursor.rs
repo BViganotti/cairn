@@ -49,7 +49,10 @@ fn zero_filled_tail_is_truncated() {
     }
     let before = std::fs::metadata(&path).unwrap().len();
     use std::io::Write;
-    let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
     f.write_all(&[0u8; 64]).unwrap();
     drop(f);
     let wal = Wal::open(&path).unwrap();

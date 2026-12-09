@@ -34,7 +34,9 @@ fn setup() -> (Catalog, StatsMap) {
 fn plan(sql: &str) -> String {
     let (c, stats) = setup();
     let stmt = parse_sql(sql).unwrap();
-    let Statement::Select(sel) = stmt else { panic!() };
+    let Statement::Select(sel) = stmt else {
+        panic!()
+    };
     plan_select(&sel, &c, &stats).unwrap().explain()
 }
 

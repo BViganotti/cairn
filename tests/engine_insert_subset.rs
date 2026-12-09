@@ -16,7 +16,11 @@ fn insert_subset_and_defaults() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
@@ -26,18 +30,31 @@ fn insert_subset_and_defaults() {
         &mut s,
     )
     .unwrap();
-    e.execute("INSERT INTO t (id, name) VALUES (1, 'a')", &mut s).unwrap();
-    let r = e.execute("SELECT score FROM t WHERE id = 1", &mut s).unwrap();
-    assert_eq!(r.rows[0][0], Value::Null);
-    e.execute("INSERT INTO t (name, id, score) VALUES ('b', 2, 1.5)", &mut s)
+    e.execute("INSERT INTO t (id, name) VALUES (1, 'a')", &mut s)
         .unwrap();
-    let r = e.execute("SELECT score FROM t WHERE id = 2", &mut s).unwrap();
+    let r = e
+        .execute("SELECT score FROM t WHERE id = 1", &mut s)
+        .unwrap();
+    assert_eq!(r.rows[0][0], Value::Null);
+    e.execute(
+        "INSERT INTO t (name, id, score) VALUES ('b', 2, 1.5)",
+        &mut s,
+    )
+    .unwrap();
+    let r = e
+        .execute("SELECT score FROM t WHERE id = 2", &mut s)
+        .unwrap();
     assert_eq!(r.rows[0][0], Value::Float(1.5));
     // Integer literal coerced to FLOAT.
-    e.execute("INSERT INTO t VALUES (3, 'c', 2)", &mut s).unwrap();
-    let r = e.execute("SELECT score FROM t WHERE id = 3", &mut s).unwrap();
+    e.execute("INSERT INTO t VALUES (3, 'c', 2)", &mut s)
+        .unwrap();
+    let r = e
+        .execute("SELECT score FROM t WHERE id = 3", &mut s)
+        .unwrap();
     assert_eq!(r.rows[0][0], Value::Float(2.0));
     assert!(e.execute("INSERT INTO t (id) VALUES (4)", &mut s).is_err());
-    assert!(e.execute("INSERT INTO t (id, score) VALUES (4, 1)", &mut s).is_err());
+    assert!(e
+        .execute("INSERT INTO t (id, score) VALUES (4, 1)", &mut s)
+        .is_err());
     std::fs::remove_dir_all(dir).ok();
 }
