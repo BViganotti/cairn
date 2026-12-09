@@ -2,3 +2,19 @@
 PLAN.md
 REQUIREMENTS.md
 AGENT_PROMPT.md
+
+# Build artifacts
+/target/
+**/*.rs.bk
+
+# Local database and benchmark output
+cairn-data/
+bench-data/
+*.wal
+*.db
+cairn.log
+PUSH.md.tmp
+
+# OS/editor noise
+.DS_Store
+*.swp
