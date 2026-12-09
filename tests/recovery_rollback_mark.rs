@@ -32,7 +32,11 @@ fn rollback_mark_is_not_resurrected_by_recovery() {
         table_id = t.id;
         let tx = db.begin(Isolation::Snapshot);
         row_id = db
-            .insert_row(tx, table_id, &Row::new(vec![Value::Int(1), Value::Text("old".into())]))
+            .insert_row(
+                tx,
+                table_id,
+                &Row::new(vec![Value::Int(1), Value::Text("old".into())]),
+            )
             .unwrap();
         db.commit(tx).unwrap();
         let tx = db.begin(Isolation::Snapshot);

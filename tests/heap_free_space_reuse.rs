@@ -41,6 +41,9 @@ fn compacted_pages_are_reused_by_later_inserts() {
     let bytes = Tuple::new(100, 2, vec![8; 220]).encode().unwrap();
     heap::insert_tuple(&mut bp, &mut table, &bytes, &mut fsm2).unwrap();
     let after = heap::page_chain(&mut bp, table.root).unwrap().len();
-    assert_eq!(after, before, "a freed page slot should absorb the new tuple");
+    assert_eq!(
+        after, before,
+        "a freed page slot should absorb the new tuple"
+    );
     std::fs::remove_dir_all(dir).ok();
 }

@@ -15,7 +15,11 @@ fn oversized_rows_and_index_keys_are_rejected() {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 32, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 32,
+            wal_sync: false,
+        },
         max_rows: 1000,
     })
     .unwrap();
@@ -27,11 +31,13 @@ fn oversized_rows_and_index_keys_are_rejected() {
         .execute(&format!("INSERT INTO t VALUES (1, '{big}')"), &mut s)
         .is_err());
     let medium = "y".repeat(600);
-    e.execute("CREATE INDEX t_body ON t (body)", &mut s).unwrap();
+    e.execute("CREATE INDEX t_body ON t (body)", &mut s)
+        .unwrap();
     assert!(e
         .execute(&format!("INSERT INTO t VALUES (2, '{medium}')"), &mut s)
         .is_err());
-    e.execute("INSERT INTO t VALUES (3, 'short')", &mut s).unwrap();
+    e.execute("INSERT INTO t VALUES (3, 'short')", &mut s)
+        .unwrap();
     let r = e.execute("SELECT count(*) FROM t", &mut s).unwrap();
     assert_eq!(r.rows[0][0].as_i64(), Some(1));
     std::fs::remove_dir_all(dir).ok();

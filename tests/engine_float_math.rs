@@ -15,7 +15,11 @@ fn eval(sql: &str) -> Result<Vec<Value>, String> {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
-        db: DbConfig { dir: dir.clone(), buffer_pages: 16, wal_sync: false },
+        db: DbConfig {
+            dir: dir.clone(),
+            buffer_pages: 16,
+            wal_sync: false,
+        },
         max_rows: 100,
     })
     .unwrap();
@@ -36,6 +40,8 @@ fn int_float_arithmetic_and_overflow() {
     assert!(eval("SELECT 9223372036854775807 + 1")
         .unwrap_err()
         .contains("overflow"));
-    assert!(eval("SELECT 1 % 0").unwrap_err().contains("division by zero"));
+    assert!(eval("SELECT 1 % 0")
+        .unwrap_err()
+        .contains("division by zero"));
     assert!(eval("SELECT 'x' + 1").unwrap_err().contains("numeric"));
 }

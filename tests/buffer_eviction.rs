@@ -19,7 +19,8 @@ fn small_pool_evicts_dirty_pages_and_reloads_them() {
         let mut bp = BufferPool::open(&path, 4).unwrap();
         for i in 0..20u64 {
             let id = bp.allocate(PAGE_HEAP).unwrap();
-            bp.modify(id, |p| p.insert_record(&i.to_le_bytes())).unwrap();
+            bp.modify(id, |p| p.insert_record(&i.to_le_bytes()))
+                .unwrap();
         }
         let stats = bp.stats();
         assert!(stats.evictions > 0);

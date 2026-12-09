@@ -36,10 +36,10 @@ original HTML/CSS/JS embedded in the binary.
 | Area | Lines |
 |---|---:|
 | Rust engine crates + binary (`crates/`, `src/`) | 17,050 |
-| Integration tests (`tests/*.rs`) | 3,170 |
+| Integration tests (`tests/*.rs`) | 3,504 |
 | Embedded Studio assets (`assets/`) | 915 |
 | Examples (`examples/*.rs`) | included in Rust total |
-| **Rust total including integration tests** | **20,268** |
+| **Rust total including integration tests** | **20,602** |
 
 The engine/CLI source is inside the 17–18k target range. Unit tests live next to
 their modules and are included in the crate line count; integration tests and UI
@@ -48,7 +48,7 @@ included.
 
 ## Commits and repository
 
-- 93 commits on `main` at reporting time, each a coherent slice.
+- 101 commits on `main` including this report, each a coherent slice.
 - Public repository: https://github.com/BViganotti/cairn
 - Working tree clean; build artifacts and local planning files are ignored.
 - History was filtered once to remove accidentally committed `target/` objects;
@@ -72,7 +72,7 @@ Results:
 
 - Release build: success, zero warnings under `-D warnings`.
 - Debug and release test suites: pass.
-- 197 test functions across 8 crate unit suites and 37 integration test files.
+- 204 test functions across 8 crate unit suites and 44 integration test files.
 - 500-query golden suite vs the independent reference evaluator: pass.
 - 1,000 randomized in-process crash/reopen points: pass.
 - 3 real `SIGKILL` rounds against `cairn worker`: every printed durable commit
