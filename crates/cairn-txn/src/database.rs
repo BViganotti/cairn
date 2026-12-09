@@ -277,15 +277,15 @@ impl Database {
                     continue;
                 }
                 if t.xmin != txn
-                    && t.xmin >= snapshot.xmax
                     && self.manager.status(t.xmin) == TxnStatus::Committed
+                    && !self.manager.insert_visible(snapshot, t.xmin)
                 {
                     return Ok(true);
                 }
                 if t.xmax != 0
                     && t.xmax != txn
-                    && t.xmax >= snapshot.xmax
                     && self.manager.status(t.xmax) == TxnStatus::Committed
+                    && !self.manager.delete_visible(snapshot, t.xmax)
                 {
                     return Ok(true);
                 }
@@ -437,6 +437,11 @@ impl Database {
         let Some((_, old)) = self.visible_tuple(&table, row_id, &snap)? else {
             return Ok(false);
         };
+        if old.xmax != 0 && old.xmax != txn {
+            return Err(Error::invalid(format!(
+                "serialization conflict: row {row_id} was written by another transaction"
+            )));
+        }
         let payload = row.encode(&table.schema)?;
         let new_tuple = Tuple::new(row_id, txn, payload).encode()?;
         let insert_lsn = self.append(&Record::Insert {
@@ -503,6 +508,11 @@ impl Database {
         let Some((_, old)) = self.visible_tuple(&table, row_id, &snap)? else {
             return Ok(false);
         };
+        if old.xmax != 0 && old.xmax != txn {
+            return Err(Error::invalid(format!(
+                "serialization conflict: row {row_id} was written by another transaction"
+            )));
+        }
         self.append(&Record::Mark {
             txn,
             table: table_id,
