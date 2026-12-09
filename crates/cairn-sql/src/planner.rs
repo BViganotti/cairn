@@ -645,29 +645,10 @@ pub fn plan_select(sel: &Select, catalog: &Catalog, stats: &StatsMap) -> Result<
         scans[i] = apply_scan_filter(source, scans[i].clone(), &filters, stats)?;
     }
 
-    let mut plan = if scans.is_empty() {
-        Plan::new(
-            PlanNode::Values {
-                rows: vec![vec![]],
-                columns: Vec::new(),
-            },
-            1,
-        )
-    } else {
-        scans[0].clone()
-    };
-
+    let mut on_by_item: Vec<Vec<BExpr>> = vec![Vec::new(); env.sources.len()];
     for i in 1..env.sources.len() {
-        let item = &sel.from[i];
-        let kind = match item.join {
-            JoinKind::Left => PlanJoinKind::Left,
-            JoinKind::Cross => PlanJoinKind::Cross,
-            _ => PlanJoinKind::Inner,
-        };
-        let mut on_parts: Vec<BExpr> = Vec::new();
-        if let Some(on) = &item.on {
-            let parts = split_conjuncts(&bind_expr(on, &env)?);
-            for p in parts {
+        if let Some(on) = &sel.from[i].on {
+            for p in split_conjuncts(&bind_expr(on, &env)?) {
                 let mut cols = Vec::new();
                 expr_columns(&p, &mut cols);
                 if cols
@@ -678,64 +659,261 @@ pub fn plan_select(sel: &Select, catalog: &Catalog, stats: &StatsMap) -> Result<
                         "JOIN ON may only reference tables to its left",
                     ));
                 }
-                on_parts.push(p);
+                on_by_item[i].push(p);
             }
         }
-        let mut still = Vec::new();
-        for cond in remaining.drain(..) {
-            let mut cols = Vec::new();
-            expr_columns(&cond, &mut cols);
-            let ready = cols
-                .iter()
-                .all(|c| env.source_of_column(*c).map(|s| s <= i).unwrap_or(false));
-            if ready {
-                on_parts.push(cond);
-            } else {
-                still.push(cond);
-            }
-        }
-        remaining = still;
-        let on = combine_and(&on_parts);
-        let left_len = plan.columns().len();
-        let algo = match &on {
-            Some(e) if is_equi_join(e, left_len) => JoinAlgo::Hash,
-            _ => JoinAlgo::NestedLoop,
-        };
-        let left_rows = plan.est_rows;
-        let right_rows = scans[i].est_rows;
-        let inner = if let Some(e) = &on {
-            let sel = join_selectivity(e, &env.stats_ctx, stats);
-            ((left_rows as f64) * (right_rows as f64) * sel).round() as u64
-        } else {
-            left_rows.saturating_mul(right_rows)
-        };
-        let est = match kind {
-            PlanJoinKind::Left => inner.max(left_rows),
-            _ => inner,
-        };
-        plan = Plan::new(
-            PlanNode::Join {
-                left: Box::new(plan),
-                right: Box::new(scans[i].clone()),
-                kind,
-                on,
-                algo,
-            },
-            est,
-        );
     }
 
-    if let Some(cond) = combine_and(&remaining) {
-        let sel = selectivity(&cond, &env.stats_ctx, stats);
-        let rows = ((plan.est_rows as f64) * sel).round() as u64;
-        plan = Plan::new(
-            PlanNode::Filter {
-                input: Box::new(plan),
-                predicate: cond,
+    let condition_sources = |e: &BExpr| -> Vec<usize> {
+        let mut cols = Vec::new();
+        expr_columns(e, &mut cols);
+        let mut srcs: Vec<usize> = cols
+            .into_iter()
+            .filter_map(|c| env.source_of_column(c))
+            .collect();
+        srcs.sort_unstable();
+        srcs.dedup();
+        srcs
+    };
+
+    let all_inner = env.sources.len() > 1
+        && sel
+            .from
+            .iter()
+            .skip(1)
+            .all(|f| matches!(f.join, JoinKind::Inner | JoinKind::Cross));
+
+    let mut plan = if scans.is_empty() {
+        Plan::new(
+            PlanNode::Values {
+                rows: vec![vec![]],
+                columns: Vec::new(),
             },
-            rows,
-        );
-    }
+            1,
+        )
+    } else if env.sources.len() == 1 {
+        scans[0].clone()
+    } else if all_inner {
+        // Cost-based join ordering over inner joins. Start with the smallest
+        // scan, then greedily add the table producing the smallest estimated
+        // intermediate cardinality. Conditions are applied as soon as all of
+        // their tables are present.
+        let mut conditions: Vec<BExpr> = Vec::new();
+        for parts in &on_by_item[1..] {
+            conditions.extend(parts.iter().cloned());
+        }
+        conditions.extend(remaining.iter().cloned());
+        let refs: Vec<Vec<usize>> = conditions.iter().map(condition_sources).collect();
+        let n = env.sources.len();
+        let mut order: Vec<usize> = Vec::with_capacity(n);
+        let mut in_order = vec![false; n];
+        let first = (0..n).min_by_key(|i| (scans[*i].est_rows, *i)).unwrap_or(0);
+        order.push(first);
+        in_order[first] = true;
+        let mut est = scans[first].est_rows;
+        while order.len() < n {
+            let mut best: Option<(usize, u64)> = None;
+            for c in 0..n {
+                if in_order[c] {
+                    continue;
+                }
+                let mut mask = 0usize;
+                for s in &order {
+                    mask |= 1 << *s;
+                }
+                mask |= 1 << c;
+                let mut sel = 1.0f64;
+                for (idx, r) in refs.iter().enumerate() {
+                    if r.iter().all(|s| mask & (1 << *s) != 0) && r.iter().any(|s| *s == c) {
+                        sel *= join_selectivity(&conditions[idx], &env.stats_ctx, stats);
+                    }
+                }
+                let rows = ((est as f64) * (scans[c].est_rows as f64) * sel).round() as u64;
+                if best.map(|(_, b)| rows < b).unwrap_or(true) {
+                    best = Some((c, rows));
+                }
+            }
+            let (c, rows) = best.ok_or_else(|| Error::invalid("join ordering failed"))?;
+            order.push(c);
+            in_order[c] = true;
+            est = rows;
+        }
+        // Remap every original column position into the reordered schema.
+        let mut old_to_new = vec![usize::MAX; env.columns.len()];
+        let mut new_ctx = ColumnStatsMap::default();
+        let mut next = 0usize;
+        for s in &order {
+            let src = &env.sources[*s];
+            for local in 0..src.columns.len() {
+                old_to_new[src.offset + local] = next;
+                new_ctx.table_of.push(src.table.id);
+                new_ctx.local.push(local);
+                next += 1;
+            }
+        }
+        let mut used = vec![false; conditions.len()];
+        let mut plan = scans[order[0]].clone();
+        let mut available = 1usize << order[0];
+        // Conditions that are already fully available (single-table ON).
+        let mut ready_parts = Vec::new();
+        for (idx, r) in refs.iter().enumerate() {
+            if !used[idx] && r.iter().all(|s| available & (1 << *s) != 0) {
+                used[idx] = true;
+                ready_parts.push(conditions[idx].rewrite_columns(&old_to_new));
+            }
+        }
+        if let Some(pred) = combine_and(&ready_parts) {
+            let sel = selectivity(&pred, &new_ctx, stats);
+            let rows = ((plan.est_rows as f64) * sel).round() as u64;
+            plan = Plan::new(
+                PlanNode::Filter {
+                    input: Box::new(plan),
+                    predicate: pred,
+                },
+                rows,
+            );
+        }
+        for s in order.iter().skip(1) {
+            available |= 1 << *s;
+            let mut parts = Vec::new();
+            for (idx, r) in refs.iter().enumerate() {
+                if !used[idx] && r.iter().all(|x| available & (1 << *x) != 0) {
+                    used[idx] = true;
+                    parts.push(conditions[idx].rewrite_columns(&old_to_new));
+                }
+            }
+            let on = combine_and(&parts);
+            let left_len = plan.columns().len();
+            let algo = match &on {
+                Some(e) if is_equi_join(e, left_len) => JoinAlgo::Hash,
+                _ => JoinAlgo::NestedLoop,
+            };
+            let left_rows = plan.est_rows;
+            let right_rows = scans[*s].est_rows;
+            let inner = if let Some(e) = &on {
+                let sel = join_selectivity(e, &new_ctx, stats);
+                ((left_rows as f64) * (right_rows as f64) * sel).round() as u64
+            } else {
+                left_rows.saturating_mul(right_rows)
+            };
+            plan = Plan::new(
+                PlanNode::Join {
+                    left: Box::new(plan),
+                    right: Box::new(scans[*s].clone()),
+                    kind: PlanJoinKind::Inner,
+                    on,
+                    algo,
+                },
+                inner,
+            );
+        }
+        let mut leftover = Vec::new();
+        for (idx, cond) in conditions.iter().enumerate() {
+            if !used[idx] {
+                leftover.push(cond.rewrite_columns(&old_to_new));
+            }
+        }
+        if let Some(cond) = combine_and(&leftover) {
+            let sel = selectivity(&cond, &new_ctx, stats);
+            let rows = ((plan.est_rows as f64) * sel).round() as u64;
+            plan = Plan::new(
+                PlanNode::Filter {
+                    input: Box::new(plan),
+                    predicate: cond,
+                },
+                rows,
+            );
+        }
+        if order.iter().enumerate().any(|(i, s)| i != *s) {
+            // Restore the original column order for the clauses bound above.
+            let items: Vec<ProjectItem> = env
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(old, c)| ProjectItem {
+                    name: c.name.clone(),
+                    expr: BExpr::Column(old_to_new[old]),
+                    ty: c.ty,
+                })
+                .collect();
+            let est = plan.est_rows;
+            plan = Plan::new(
+                PlanNode::Project {
+                    input: Box::new(plan),
+                    items,
+                },
+                est,
+            );
+        }
+        plan
+    } else {
+        // Left joins preserve their written order and ON placement.
+        let mut plan = scans[0].clone();
+        let mut still = remaining.clone();
+        for i in 1..env.sources.len() {
+            let item = &sel.from[i];
+            let kind = match item.join {
+                JoinKind::Left => PlanJoinKind::Left,
+                JoinKind::Cross => PlanJoinKind::Cross,
+                _ => PlanJoinKind::Inner,
+            };
+            let mut on_parts: Vec<BExpr> = on_by_item[i].clone();
+            let mut keep = Vec::new();
+            for cond in still.drain(..) {
+                let mut cols = Vec::new();
+                expr_columns(&cond, &mut cols);
+                let ready = cols
+                    .iter()
+                    .all(|c| env.source_of_column(*c).map(|s| s <= i).unwrap_or(false));
+                if ready {
+                    on_parts.push(cond);
+                } else {
+                    keep.push(cond);
+                }
+            }
+            still = keep;
+            let on = combine_and(&on_parts);
+            let left_len = plan.columns().len();
+            let algo = match &on {
+                Some(e) if is_equi_join(e, left_len) => JoinAlgo::Hash,
+                _ => JoinAlgo::NestedLoop,
+            };
+            let left_rows = plan.est_rows;
+            let right_rows = scans[i].est_rows;
+            let inner = if let Some(e) = &on {
+                let sel = join_selectivity(e, &env.stats_ctx, stats);
+                ((left_rows as f64) * (right_rows as f64) * sel).round() as u64
+            } else {
+                left_rows.saturating_mul(right_rows)
+            };
+            let est = match kind {
+                PlanJoinKind::Left => inner.max(left_rows),
+                _ => inner,
+            };
+            plan = Plan::new(
+                PlanNode::Join {
+                    left: Box::new(plan),
+                    right: Box::new(scans[i].clone()),
+                    kind,
+                    on,
+                    algo,
+                },
+                est,
+            );
+        }
+        if let Some(cond) = combine_and(&still) {
+            let sel = selectivity(&cond, &env.stats_ctx, stats);
+            let rows = ((plan.est_rows as f64) * sel).round() as u64;
+            plan = Plan::new(
+                PlanNode::Filter {
+                    input: Box::new(plan),
+                    predicate: cond,
+                },
+                rows,
+            );
+        }
+        plan
+    };
 
     // Determine aggregate mode.
     let mut agg_asts = Vec::new();
@@ -1238,6 +1416,41 @@ mod tests {
         let st = parse_sql("SELECT * FROM nope").unwrap();
         let Statement::Select(s) = st else { panic!() };
         assert!(plan_select(&s, &c, &stats()).is_err());
+    }
+
+    #[test]
+    fn join_order_uses_estimated_cardinality() {
+        let mut c = Catalog::default();
+        let schema = Schema::new(vec![
+            Column::new("id", DataType::Int, false),
+            Column::new("fk", DataType::Int, false),
+        ])
+        .unwrap();
+        c.create_table("a", schema.clone(), 2).unwrap();
+        c.create_table("b", schema.clone(), 3).unwrap();
+        c.create_table("c", schema, 4).unwrap();
+        let mut m = StatsMap::new();
+        for (id, rows) in [(1u64, 1000u64), (2, 10), (3, 100)] {
+            let mut st = TableStats::default();
+            st.rows = rows;
+            st.distinct.insert(0, rows);
+            st.distinct.insert(1, 10);
+            m.insert(id, st);
+        }
+        let stmt =
+            parse_sql("SELECT a.id FROM a JOIN b ON b.fk = a.id JOIN c ON c.fk = a.id").unwrap();
+        let Statement::Select(sel) = stmt else {
+            panic!()
+        };
+        let plan = plan_select(&sel, &c, &m).unwrap();
+        let text = plan.explain();
+        let pos_a = text.find("table=a").unwrap();
+        let pos_b = text.find("table=b").unwrap();
+        let pos_c = text.find("table=c").unwrap();
+        assert!(
+            pos_b < pos_a && pos_b < pos_c,
+            "expected the smallest table b first:\n{text}"
+        );
     }
 
     #[test]
