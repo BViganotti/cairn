@@ -175,7 +175,6 @@ impl Page {
         self.data[22..24].copy_from_slice(&((count + 1) as u16).to_le_bytes());
         self.data[24..26].copy_from_slice(&((fs + SLOT_SIZE) as u16).to_le_bytes());
         self.data[26..28].copy_from_slice(&(new_end as u16).to_le_bytes());
-        self.seal();
         Ok(count as u16)
     }
 
@@ -228,7 +227,6 @@ impl Page {
         }
         let base = HEADER_SIZE + slot as usize * SLOT_SIZE;
         self.data[base + 2..base + 4].copy_from_slice(&0u16.to_le_bytes());
-        self.seal();
         Ok(())
     }
 
@@ -247,7 +245,6 @@ impl Page {
         self.data[off..off + record.len()].copy_from_slice(record);
         let base = HEADER_SIZE + slot as usize * SLOT_SIZE;
         self.data[base + 2..base + 4].copy_from_slice(&(record.len() as u16).to_le_bytes());
-        self.seal();
         Ok(())
     }
 
@@ -281,7 +278,6 @@ impl Page {
             fresh.insert_record(&bytes)?;
         }
         self.data = fresh.data;
-        self.seal();
         Ok(())
     }
 
@@ -296,7 +292,6 @@ impl Page {
         self.set_lsn(lsn);
         self.set_table_tag(tag);
         self.set_next_page(next);
-        self.seal();
         Ok(())
     }
 
