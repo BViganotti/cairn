@@ -168,6 +168,30 @@ impl Database {
         self.manager.read_snapshot()
     }
 
+    pub fn buffer_mut(&mut self) -> &mut BufferPool {
+        &mut self.bp
+    }
+
+    pub fn get_row_with_snapshot(
+        &mut self,
+        snap: &Snapshot,
+        table_id: u64,
+        row_id: u64,
+    ) -> Result<Option<StoredRow>> {
+        let table = self
+            .catalog
+            .table_by_id(table_id)
+            .cloned()
+            .ok_or_else(|| Error::not_found(format!("table {table_id}")))?;
+        match self.visible_tuple(&table, row_id, snap)? {
+            Some((_, t)) => Ok(Some(StoredRow {
+                row_id,
+                row: Row::decode(&t.payload, &table.schema)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
     pub fn snapshot_of(&self, txn: u64) -> Result<Snapshot> {
         self.txns
             .get(&txn)

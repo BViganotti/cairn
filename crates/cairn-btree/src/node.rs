@@ -49,6 +49,27 @@ impl Key {
         self.0.len()
     }
 
+    /// Append a big-endian row id, producing a unique key for non-unique
+    /// secondary indexes.
+    pub fn with_row_id(mut self, row_id: u64) -> Key {
+        self.0.extend_from_slice(&row_id.to_be_bytes());
+        Key(self.0)
+    }
+
+    /// Largest key sharing this prefix (for inclusive/exclusive range ends).
+    pub fn prefix_high(&self) -> Key {
+        let mut b = self.0.clone();
+        b.extend_from_slice(&[0xff; 8]);
+        Key(b)
+    }
+
+    /// Smallest key sharing this prefix.
+    pub fn prefix_low(&self) -> Key {
+        let mut b = self.0.clone();
+        b.extend_from_slice(&[0x00; 8]);
+        Key(b)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
