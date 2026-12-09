@@ -644,12 +644,12 @@ fn fuzz(_args: &Args) -> i32 {
         } else {
             let mut seed = 0x51ed_2701u64 ^ i as u64;
             let mut s = String::new();
+            let alphabet = b"abcdefghijklmnopqrstuvwxyz SELECTFROMWHERE()'\"*,;+-/0123456789";
             for _ in 0..(i % 80 + 1) {
                 seed ^= seed << 13;
                 seed ^= seed >> 7;
                 seed ^= seed << 17;
-                let c = b"abcdefghijklmnopqrstuvwxyz SELECTFROMWHERE()'\"*,;+-/0123456789"
-                    [seed as usize % 61];
+                let c = alphabet[seed as usize % alphabet.len()];
                 s.push(c as char);
             }
             s
@@ -664,11 +664,12 @@ fn fuzz(_args: &Args) -> i32 {
     for i in 0..1000usize {
         let mut seed = 0xabcd_ef01u64 ^ i as u64;
         let mut s = String::new();
+        let alphabet = b"{}[]\":,0123456789truefalsnul\\u";
         for _ in 0..(i % 120 + 1) {
             seed ^= seed << 13;
             seed ^= seed >> 7;
             seed ^= seed << 17;
-            let c = b"{}[]\":,0123456789truefalsnul\\u"[seed as usize % 31];
+            let c = alphabet[seed as usize % alphabet.len()];
             s.push(c as char);
         }
         let ok = std::panic::catch_unwind(|| {
