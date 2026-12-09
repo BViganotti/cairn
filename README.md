@@ -100,6 +100,29 @@ There are no external crates, no build scripts, and no CI configuration.
 See `docs/` for design notes, `LIMITATIONS.md` for the honest scope, and
 `FINAL_REPORT.md` for the measured status.
 
+## Quality
+
+- 500 golden queries compared against an independent in-repo reference evaluator.
+- 1,000 randomized in-process crash/reopen points plus real `SIGKILL` rounds that
+  verify every printed commit.
+- 100 concurrent clients, snapshot isolation, lost-update, dirty-read, and
+  non-repeatable-read checks.
+- 1,000+ malformed page/WAL/SQL/JSON inputs fail cleanly and never panic.
+- B+tree randomized property tests against `BTreeMap`, including splits, merges,
+  range scans, and reopen.
+- Page/WAL checksums, torn-tail repair, and mid-file corruption are explicit tests.
+
+The measured 1M-row run is in [bench/RESULTS.md](bench/RESULTS.md): bulk insert,
+point lookups, indexed range counts, and a full aggregate, all with SQL parsing and
+planning included. Re-run it with `cairn bench --rows 1000000`.
+
+## Known limits
+
+The local workbench is single-writer at the statement level, uses snapshot
+isolation rather than serializable isolation, supports a focused SQL subset, and
+rejects checkpoints while transactions are active. See [LIMITATIONS.md](LIMITATIONS.md)
+for the complete, honest list.
+
 ## License
 
 MIT. See `LICENSE`.
