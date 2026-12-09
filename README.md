@@ -15,6 +15,13 @@ opens the Studio in your browser. The data directory defaults to
 `./cairn-data`; pass `--db <dir>` to choose another one. No network access is
 required or performed.
 
+## Why it exists
+
+Most small apps hide a database behind a library. Cairn exposes the machinery:
+you can inspect pages, follow WAL frames, read a query plan, kill the process, and
+watch recovery put the committed rows back. The engine is the product, not a thin
+CRUD layer.
+
 ## What is inside
 
 | Component | Responsibility |
@@ -27,6 +34,20 @@ required or performed.
 | `cairn-exec` | Expression evaluation, scans, joins, aggregates, sort, DML |
 | `cairn-server` | Embedded HTTP/JSON API, sessions, PostgreSQL wire subset |
 | `cairn-studio` | Original HTML/CSS/JS Studio compiled into the binary |
+
+Design notes:
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Page format](docs/PAGE_FORMAT.md)
+- [WAL and recovery](docs/WAL.md) · [Recovery guarantees](docs/RECOVERY.md)
+- [MVCC and transactions](docs/MVCC.md)
+- [SQL surface](docs/SQL.md)
+- [Optimizer](docs/OPTIMIZER.md)
+- [HTTP API](docs/API.md) · [pgwire](docs/PGWIRE.md)
+- [Studio](docs/STUDIO.md)
+- [Building](docs/BUILDING.md) · [Testing](docs/TESTING.md)
+- [Security posture](docs/SECURITY.md) · [Performance notes](docs/PERFORMANCE.md)
+
 
 ## Studio
 
