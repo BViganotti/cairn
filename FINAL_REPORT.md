@@ -48,7 +48,7 @@ included.
 
 ## Commits and repository
 
-- 101 commits on `main` including this report, each a coherent slice.
+- 103 commits on `main` including this report, each a coherent slice.
 - Public repository: https://github.com/BViganotti/cairn
 - Working tree clean; build artifacts and local planning files are ignored.
 - History was filtered once to remove accidentally committed `target/` objects;
