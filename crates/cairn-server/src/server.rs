@@ -231,6 +231,7 @@ fn serve_http(
 }
 
 fn handle_connection(mut stream: TcpStream, shared: Arc<Shared>) {
+    let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
     let req = match read_request(&stream) {
@@ -475,7 +476,11 @@ fn query_reply(req: &Request, shared: &Shared) -> std::result::Result<HttpReply,
     let schema_changed = trimmed.starts_with("CREATE")
         || trimmed.starts_with("DROP")
         || trimmed.starts_with("ALTER");
-    let session_id = req.header("x-session").map(|s| s.to_string());
+    let session_id = req.header("x-session").map(|s| s.to_string()).or_else(|| {
+        body.get("session")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+    });
     let (id, mut session) = lock(&shared.sessions).take(session_id.as_deref());
     let result = {
         let mut engine = lock(&shared.engine);

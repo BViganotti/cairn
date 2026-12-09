@@ -48,6 +48,7 @@ fn lock<T>(m: &Arc<Mutex<T>>) -> MutexGuard<'_, T> {
 }
 
 fn handle(mut stream: TcpStream, engine: Arc<Mutex<Engine>>, conn_id: u64) -> std::io::Result<()> {
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     stream.set_write_timeout(Some(Duration::from_secs(30)))?;
     if !startup(&mut stream)? {
