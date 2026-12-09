@@ -1,6 +1,10 @@
 //! Malformed page, WAL, SQL, and JSON inputs must fail cleanly. No test here
 //! asserts a specific error text; the invariant is simply "no panic".
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CAIRN_TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
 use cairn_pager::page::Page;
 use cairn_wal::{Record, Wal};
 use std::path::PathBuf;
@@ -13,6 +17,7 @@ fn temp(name: &str) -> PathBuf {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&d).unwrap();
     d

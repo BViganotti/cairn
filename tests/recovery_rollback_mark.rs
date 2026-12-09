@@ -1,5 +1,9 @@
 //! A rolled-back update must not leave a mark or duplicate version after reopen.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CAIRN_TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
 use cairn_pager::types::{Column, DataType, Row, Schema, Value};
 use cairn_txn::{Database, DbConfig, Isolation};
 
@@ -12,6 +16,7 @@ fn rollback_mark_is_not_resurrected_by_recovery() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let config = DbConfig {

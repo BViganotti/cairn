@@ -1,5 +1,9 @@
 //! pgwire simple-query transaction state and rollback.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CAIRN_TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
 use cairn_server::ServerConfig;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -45,6 +49,7 @@ fn pgwire_transaction_rollback_and_status() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut config = ServerConfig::new(dir.clone());

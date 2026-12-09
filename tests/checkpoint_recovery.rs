@@ -1,5 +1,9 @@
 //! Recovery across a checkpoint boundary.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CAIRN_TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
 use cairn_pager::types::{Column, DataType, Row, Schema, Value};
 use cairn_txn::{Database, DbConfig, Isolation};
 
@@ -12,6 +16,7 @@ fn checkpoint_then_commit_then_crash_recovers_both_sides() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let config = DbConfig {
@@ -65,6 +70,7 @@ fn committed_update_replays_as_a_single_logical_row() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let config = DbConfig {

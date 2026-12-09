@@ -1,5 +1,9 @@
 //! Embedded HTTP API and PostgreSQL wire-protocol integration tests.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CAIRN_TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
 use cairn_server::json::{self, Json};
 use cairn_server::ServerConfig;
 use std::io::{Read, Write};
@@ -15,6 +19,7 @@ fn temp(name: &str) -> PathBuf {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&d).unwrap();
     d

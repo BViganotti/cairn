@@ -1,5 +1,9 @@
 //! Row and index-key size limits fail cleanly.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CAIRN_TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
 use cairn_exec::{Engine, EngineConfig, Session};
 use cairn_txn::DbConfig;
 
@@ -12,6 +16,7 @@ fn oversized_rows_and_index_keys_are_rejected() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+            ^ (CAIRN_TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed) as u128)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = Engine::open(EngineConfig {
