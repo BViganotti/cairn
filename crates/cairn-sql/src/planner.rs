@@ -489,6 +489,9 @@ fn agg_spec(expr: &Expr, env: &Env) -> Result<AggSpec> {
         if func != AggFunc::Count {
             return Err(Error::invalid("only count(*) accepts '*'"));
         }
+        if *distinct {
+            return Err(Error::invalid("count(DISTINCT *) is not supported"));
+        }
         None
     } else if args.len() == 1 {
         Some(bind_expr(&args[0], env)?)
