@@ -66,10 +66,13 @@ async function api(port, token, pathname, body) {
 (async () => {
   let child;
   let browser;
+  let port = null;
+  let token = null;
   try {
     const server = await startServer();
     child = server.child;
-    const { port, token } = server;
+    port = server.port;
+    token = server.token;
 
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
@@ -152,6 +155,17 @@ async function api(port, token, pathname, body) {
     );
   } finally {
     if (browser) await browser.close().catch(() => {});
+    // Ask the engine to exit cleanly so the supervisor also exits.
+    if (port && token) {
+      try {
+        await fetch(`http://127.0.0.1:${port}/api/shutdown`, {
+          method: "POST",
+          headers: { "X-Cairn-Token": token, "Content-Type": "application/json" },
+          body: "{}",
+        });
+      } catch { /* already down */ }
+      await new Promise((r) => setTimeout(r, 600));
+    }
     if (child) {
       child.kill("SIGKILL");
       await new Promise((r) => setTimeout(r, 200));
