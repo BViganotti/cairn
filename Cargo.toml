@@ -12,12 +12,14 @@ path = "src/main.rs"
 
 [dependencies]
 cairn-pager = { path = "crates/cairn-pager" }
-cairn-btree = { path = "crates/cairn-btree" }
 cairn-wal = { path = "crates/cairn-wal" }
 cairn-txn = { path = "crates/cairn-txn" }
 cairn-sql = { path = "crates/cairn-sql" }
 cairn-exec = { path = "crates/cairn-exec" }
 cairn-server = { path = "crates/cairn-server" }
+
+[dev-dependencies]
+cairn-btree = { path = "crates/cairn-btree" }
 cairn-studio = { path = "crates/cairn-studio" }
 
 [workspace]

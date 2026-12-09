@@ -47,6 +47,7 @@ dependencies = [
  "cairn-sql",
  "cairn-studio",
  "cairn-txn",
+ "cairn-wal",
 ]
 
 [[package]]

@@ -372,7 +372,6 @@ fn validate_header(h: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
 
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!(

@@ -38,6 +38,7 @@ pub fn sort_rows(rows: Vec<Vec<Value>>, keys: &[SortKey]) -> Result<Vec<Vec<Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cairn_sql::plan::BExpr;
 
     #[test]
     fn sorts_desc_with_nulls_last() {

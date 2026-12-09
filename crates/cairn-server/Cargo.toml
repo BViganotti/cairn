@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 cairn-pager = { path = "../cairn-pager" }
 cairn-txn = { path = "../cairn-txn" }
+cairn-wal = { path = "../cairn-wal" }
 cairn-sql = { path = "../cairn-sql" }
 cairn-exec = { path = "../cairn-exec" }
 cairn-studio = { path = "../cairn-studio" }

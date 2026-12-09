@@ -172,6 +172,11 @@ impl Database {
         &mut self.bp
     }
 
+    /// Flush dirty pages without checkpointing. Test hook for crash matrices.
+    pub fn flush_pages_for_test(&mut self) -> Result<()> {
+        self.bp.flush_all()
+    }
+
     pub fn get_row_with_snapshot(
         &mut self,
         snap: &Snapshot,

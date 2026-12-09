@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cairn — local relational workbench</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="boot" class="boot">
+  <div class="boot-card">
+    <div class="mark">Cairn</div>
+    <p id="boot-msg">Connecting to the local engine…</p>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◈</span>
+      <span class="wordmark">CAIRN</span>
+      <span class="tagline">local relational workbench</span>
+    </div>
+    <div class="top-actions">
+      <span id="status-pill" class="pill pill-warn">connecting</span>
+      <span id="boot-label" class="muted small"></span>
+      <button id="btn-checkpoint" class="btn ghost" title="Flush pages and write a checkpoint">Checkpoint</button>
+      <button id="btn-vacuum" class="btn ghost" title="Remove dead MVCC versions">Vacuum</button>
+      <button id="btn-demo" class="btn ghost" title="Create the example schema and rows">Demo data</button>
+      <button id="btn-crash" class="btn danger" title="Kill the engine process and let the supervisor replay the WAL">Crash</button>
+      <button id="btn-stop" class="btn ghost" title="Stop the engine">Stop</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="side-head">
+        <h2>Schema</h2>
+        <button id="btn-refresh-schema" class="icon-btn" title="Refresh schema">↻</button>
+      </div>
+      <div id="schema-list" class="schema-list">
+        <p class="muted">No tables yet.</p>
+      </div>
+      <div class="side-head"><h2>Samples</h2></div>
+      <div id="samples" class="samples"></div>
+      <div class="side-foot">
+        <div class="kv"><span>data dir</span><code id="data-dir">—</code></div>
+        <div class="kv"><span>wal</span><code id="wal-size">—</code></div>
+        <div class="kv"><span>buffer</span><code id="buffer-stat">—</code></div>
+      </div>
+    </aside>
+
+    <section class="center">
+      <div class="editor-panel">
+        <div class="editor-head">
+          <span class="label">SQL</span>
+          <div class="editor-actions">
+            <span id="txn-badge" class="badge hidden">in transaction</span>
+            <button id="btn-explain" class="btn small ghost">Explain</button>
+            <button id="btn-format" class="btn small ghost">Tidy</button>
+            <button id="btn-run" class="btn small primary">Run <kbd>⌘↵</kbd></button>
+          </div>
+        </div>
+        <textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off">SELECT * FROM users ORDER BY id LIMIT 20;</textarea>
+        <div id="editor-hint" class="editor-hint">Cmd/Ctrl+Enter runs the statement. Statements execute one at a time.</div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="results" role="tab">Results</button>
+        <button class="tab" data-tab="plan" role="tab">Plan</button>
+        <button class="tab" data-tab="pages" role="tab">Pages</button>
+        <button class="tab" data-tab="wal" role="tab">WAL</button>
+        <button class="tab" data-tab="recovery" role="tab">Recovery</button>
+      </nav>
+
+      <div class="panels">
+        <section id="panel-results" class="panel active">
+          <div class="panel-head">
+            <span id="result-meta" class="muted">Ready.</span>
+            <span id="result-message" class="mono small"></span>
+          </div>
+          <div class="table-wrap">
+            <table id="result-table">
+              <thead><tr></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div id="result-empty" class="empty-state">Run a query to see rows.</div>
+          </div>
+        </section>
+
+        <section id="panel-plan" class="panel">
+          <div class="panel-head">
+            <span class="muted">Logical plan with estimated cardinalities.</span>
+            <button id="btn-copy-plan" class="btn tiny ghost">Copy</button>
+          </div>
+          <pre id="plan-text" class="code-block">Run EXPLAIN or any query to inspect a plan.</pre>
+        </section>
+
+        <section id="panel-pages" class="panel">
+          <div class="panel-head">
+            <span class="muted">4 KB slotted pages, checksums, LSNs.</span>
+            <button id="btn-refresh-pages" class="btn tiny ghost">Refresh</button>
+          </div>
+          <div class="split">
+            <div class="page-list-wrap">
+              <table class="mini-table" id="page-table">
+                <thead><tr><th>id</th><th>type</th><th>live</th><th>free</th><th>lsn</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <pre id="page-hex" class="code-block">Select a page to inspect its bytes.</pre>
+          </div>
+        </section>
+
+        <section id="panel-wal" class="panel">
+          <div class="panel-head">
+            <span class="muted">Write-ahead log frames, newest last.</span>
+            <button id="btn-refresh-wal" class="btn tiny ghost">Refresh</button>
+          </div>
+          <div id="wal-list" class="wal-list"><p class="muted">No WAL frames.</p></div>
+        </section>
+
+        <section id="panel-recovery" class="panel">
+          <div class="panel-head">
+            <span class="muted">Crash recovery visualizer.</span>
+            <button id="btn-refresh-recovery" class="btn tiny ghost">Refresh</button>
+          </div>
+          <div id="recovery-body" class="recovery-body">
+            <p class="muted">Boot the engine, then use Crash to watch WAL replay on restart.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="modal-title">Confirm</h3>
+    <p id="modal-body"></p>
+    <div class="modal-actions">
+      <button id="modal-cancel" class="btn ghost">Cancel</button>
+      <button id="modal-ok" class="btn danger">Crash engine</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
