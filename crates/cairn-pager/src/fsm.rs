@@ -6,12 +6,14 @@ use crate::buffer::BufferPool;
 use crate::catalog::Catalog;
 use crate::error::Result;
 use crate::page::PAGE_HEAP;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Debug, Clone, Default)]
 pub struct FreeSpaceMap {
     /// page id -> (table id, free bytes)
     pages: HashMap<u64, (u64, usize)>,
+    /// table id -> (free bytes, page id), ordered for O(log n) best-fit.
+    by_table: HashMap<u64, BTreeSet<(usize, u64)>>,
 }
 
 impl FreeSpaceMap {
@@ -29,7 +31,7 @@ impl FreeSpaceMap {
                 if page.page_type() != PAGE_HEAP {
                     break;
                 }
-                fsm.pages.insert(id, (t.id, page.free_space()));
+                fsm.note(id, t.id, page.free_space());
                 id = page.next_page();
                 guard += 1;
                 if guard > 1_000_000 {
@@ -41,20 +43,34 @@ impl FreeSpaceMap {
     }
 
     pub fn note(&mut self, page: u64, table: u64, free: usize) {
-        self.pages.insert(page, (table, free));
+        if let Some((old_table, old_free)) = self.pages.insert(page, (table, free)) {
+            if old_table != table {
+                if let Some(set) = self.by_table.get_mut(&old_table) {
+                    set.remove(&(old_free, page));
+                }
+            } else if let Some(set) = self.by_table.get_mut(&table) {
+                set.remove(&(old_free, page));
+            }
+        }
+        self.by_table.entry(table).or_default().insert((free, page));
     }
 
     pub fn forget(&mut self, page: u64) {
-        self.pages.remove(&page);
+        if let Some((table, free)) = self.pages.remove(&page) {
+            if let Some(set) = self.by_table.get_mut(&table) {
+                set.remove(&(free, page));
+            }
+        }
     }
 
-    /// Find a page belonging to `table` with at least `need` bytes free.
+    /// Find the page belonging to `table` with the largest free extent that can
+    /// still fit `need` bytes. O(log n).
     pub fn find(&self, table: u64, need: usize) -> Option<u64> {
-        self.pages
-            .iter()
-            .filter(|(_, (t, free))| *t == table && *free >= need)
-            .max_by_key(|(id, (_, free))| (*free, **id))
-            .map(|(id, _)| *id)
+        self.by_table
+            .get(&table)?
+            .range((need, 0)..)
+            .next_back()
+            .map(|(_, page)| *page)
     }
 
     pub fn free_on(&self, page: u64) -> Option<usize> {
